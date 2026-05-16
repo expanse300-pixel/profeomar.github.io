@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESI - Dimensiones del Cuerpo</title>
+  <style>
+    :root { --primary: #4F46E5; --secondary: #EC4899; --bg: #F3F4F6; --text: #111827; --card: #FFFFFF; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); line-height: 1.5; min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 1rem; }
+    .container { width: 100%; max-width: 700px; background: var(--card); padding: 1.5rem; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    h1, h2 { text-align: center; color: var(--primary); margin-bottom: 1rem; }
+    .hidden { display: none !important; }
+    .btn { background: var(--primary); color: white; border: none; padding: 0.8rem 1.2rem; border-radius: 8px; cursor: pointer; font-size: 1rem; font-weight: 500; transition: 0.2s; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; }
+    .btn:hover { opacity: 0.9; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary { background: var(--secondary); }
+    .btn-outline { background: transparent; border: 2px solid var(--primary); color: var(--primary); }
+    
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid #E5E7EB; }
+    .user-info { display: flex; align-items: center; gap: 0.8rem; }
+    .user-info img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+    
+    .progress { background: #E5E7EB; border-radius: 99px; height: 8px; margin: 1rem 0; overflow: hidden; }
+    .progress-bar { background: var(--primary); height: 100%; width: 0%; transition: width 0.3s ease; }
+    
+    .question { margin-bottom: 1.2rem; padding: 1rem; background: #F9FAFB; border-radius: 8px; border-left: 4px solid var(--primary); }
+    .question p { margin-bottom: 0.6rem; font-weight: 500; }
+    .options { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+    .option-label { position: relative; padding: 0.6rem; border: 2px solid #D1D5DB; border-radius: 6px; cursor: pointer; text-align: center; transition: 0.2s; }
+    .option-label:has(input:checked) { border-color: var(--primary); background: #EEF2FF; color: var(--primary); font-weight: 500; }
+    .option-label input { position: absolute; opacity: 0; }
+    
+    .results { text-align: center; }
+    .score { font-size: 3.5rem; font-weight: 800; background: linear-gradient(135deg, var(--primary), var(--secondary)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin: 0.5rem 0; }
+    .feedback { color: #4B5563; margin-bottom: 1.5rem; }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+
+    @media (max-width: 600px) {
+      .container { padding: 1rem; }
+      .options { grid-template-columns: 1fr; }
+      .actions { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Pantalla de Login -->
+    <div id="login-screen">
+      <h1>📚 ESI: Dimensiones del Cuerpo</h1>
+      <p style="text-align:center; margin-bottom:1.5rem; color:#6B7280;">Inicia sesión con tu cuenta de Google para comenzar el cuestionario.</p>
+      <button id="login-btn" class="btn">🔐 Ingresar con Google</button>
+    </div>
+
+    <!-- Pantalla del Cuestionario -->
+    <div id="quiz-screen" class="hidden">
+      <div class="header">
+        <div class="user-info">
+          <img id="user-photo" src="" alt="Foto">
+          <span id="user-name" style="font-weight:500;"></span>
+        </div>
+        <button id="logout-btn" class="btn btn-outline" style="width:auto; padding:0.4rem 0.8rem; font-size:0.85rem;">Salir</button>
+      </div>
+      <h2>Cuestionario</h2>
+      <div class="progress"><div class="progress-bar" id="progress"></div></div>
+      <form id="quiz-form"></form>
+      <button id="submit-btn" class="btn" disabled style="margin-top:1rem;">Enviar respuestas</button>
+    </div>
+
+    <!-- Pantalla de Resultados -->
+    <div id="results-screen" class="hidden results">
+      <h2>🎉 Resultados</h2>
+      <div class="score" id="score-display">0%</div>
+      <p class="feedback" id="feedback-text"></p>
+      <div class="actions">
+        <button id="download-pdf" class="btn">📄 Descargar PDF</button>
+        <button id="restart-btn" class="btn btn-secondary">🔄 Volver a intentar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase & jsPDF -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+
+  <script>
+    // 🔑 CONFIGURACIÓN DE FIREBASE (Reemplazar con tus datos)
+    const firebaseConfig = {
+      apiKey: "TU_API_KEY",
+      authDomain: "TU_PROYECTO.firebaseapp.com",
+      projectId: "TU_PROYECTO",
+      storageBucket: "TU_PROYECTO.appspot.com",
+      messagingSenderId: "TU_SENDER_ID",
+      appId: "TU_APP_ID"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const { jsPDF } = window.jspdf;
+
+    // ✅ RESPUESTAS CORRECTAS (Ajustables por el docente)
+    const correctAnswers = {
+      1:'F', 2:'V', 3:'V', 4:'F', 5:'F', 6:'V', 7:'F', 8:'V', 9:'F', 10:'F',
+      11:'F', 12:'F', 13:'V', 14:'F', 15:'F', 16:'F', 17:'V', 18:'F', 19:'F', 20:'V',
+      21:'F', 22:'V', 23:'F', 24:'F', 25:'V', 26:'V', 27:'F', 28:'F', 29:'F', 30:'V', 31:'V'
+    };
+
+    const statements = [
+      "Los cambios que se dan en la pubertad afectan sólo a los aspectos físicos.",
+      "Los genitales externos de los varones están formados por el pene y el escroto.",
+      "La vulva está conformada por los genitales externos de las mujeres.",
+      "Tener un cuerpo “bello” y delgado nos asegura mayor éxito y felicidad.",
+      "En la primera relación sexual no te quedás embarazada.",
+      "Los espermatozoides viven dos horas fuera del cuerpo.",
+      "La fecundación del óvulo ocurre en el útero.",
+      "Los testículos y los ovarios son glándulas.",
+      "El virus del VIH es mucho más pequeño que los poros del preservativo y por esto puede pasar por el.",
+      "La orina se expulsa por el orificio vaginal.",
+      "La orina y el semen se mezclan porque salen del mismo conducto.",
+      "Los labios mayores y menores no forman parte de la vulva.",
+      "Conocer y querer nuestro cuerpo es fundamental para poder cuidarlo.",
+      "Los testículos son del mismo tamaño.",
+      "Las mujeres tienen menos deseo sexual que los varones.",
+      "Las relaciones sexuales tienen que ser espontáneas, planificarlas implica que se disfrutará menos.",
+      "La primera menstruación se llama menarca.",
+      "La masturbación es exclusiva de los varones.",
+      "El tamaño del pene se relaciona con la virilidad y el placer.",
+      "El clítoris es un órgano eréctil que participa en la excitación de la mujer.",
+      "La piel que recubre al pene se llama glande.",
+      "La función de las trompas de Falopio es impulsar el óvulo, que se desprende durante la ovulación hasta el útero.",
+      "Cuanta más experiencia sexual se tiene, más se sabe de sexo.",
+      "Los varones pueden tener muchas relaciones sexuales; pero la mujeres, no.",
+      "El himen puede romperse como consecuencia de actividades que no son sexuales (como la práctica de algún deporte).",
+      "Los espermatozoides se producen en los testículos.",
+      "Cuando una mujer dice que no, quiere decir que sí.",
+      "Los varones que demuestran afecto a su pareja son “menos” hombres.",
+      "En las mujeres, el tamaño y la forma de las mamas se relacionan directamente con la estatura.",
+      "La próstata y las vesículas seminales producen el líquido seminal donde viven los espermatozoides.",
+      "La placenta es la principal fuente de intercambio entre el feto y la madre."
+    ];
+
+    // 🧩 ELEMENTOS DOM
+    const screens = { login: document.getElementById('login-screen'), quiz: document.getElementById('quiz-screen'), results: document.getElementById('results-screen') };
+    const loginBtn = document.getElementById('login-btn');
+    const logoutBtn = document.getElementById('logout-btn');
+    const submitBtn = document.getElementById('submit-btn');
+    const downloadPdfBtn = document.getElementById('download-pdf');
+    const restartBtn = document.getElementById('restart-btn');
+    const quizForm = document.getElementById('quiz-form');
+    const progressBar = document.getElementById('progress');
+    const scoreDisplay = document.getElementById('score-display');
+    const feedbackText = document.getElementById('feedback-text');
+    let currentUser = null;
+    let userAnswers = {};
+
+    // 🔐 AUTH STATE
+    auth.onAuthStateChanged(user => {
+      if (user) {
+        currentUser = user;
+        document.getElementById('user-photo').src = user.photoURL || 'https://ui-avatars.com/api/?name=Student&background=4F46E5&color=fff';
+        document.getElementById('user-name').textContent = user.displayName || 'Estudiante';
+        screens.login.classList.add('hidden');
+        screens.quiz.classList.remove('hidden');
+        renderQuiz();
+      } else {
+        screens.login.classList.remove('hidden');
+        screens.quiz.classList.add('hidden');
+        screens.results.classList.add('hidden');
+      }
+    });
+
+    loginBtn.addEventListener('click', () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()));
+    logoutBtn.addEventListener('click', () => auth.signOut());
+
+    // 📝 RENDERIZAR CUESTIONARIO
+    function renderQuiz() {
+      quizForm.innerHTML = '';
+      statements.forEach((stmt, idx) => {
+        const num = idx + 1;
+        quizForm.innerHTML += `
+          <div class="question">
+            <p><strong>${num}.</strong> ${stmt}</p>
+            <div class="options">
+              <label class="option-label"><input type="radio" name="q${num}" value="V" required> Verdadero</label>
+              <label class="option-label"><input type="radio" name="q${num}" value="F"> Falso</label>
+            </div>
+          </div>`;
+      });
+
+      quizForm.addEventListener('change', () => {
+        const answered = document.querySelectorAll('input[type="radio"]:checked').length;
+        progressBar.style.width = `${(answered / 31) * 100}%`;
+        submitBtn.disabled = answered < 31;
+      });
+    }
+
+    // 📊 ENVIAR Y CALCULAR
+    submitBtn.addEventListener('click', () => {
+      const formData = new FormData(quizForm);
+      let correct = 0;
+      for (let i = 1; i <= 31; i++) {
+        const ans = formData.get(`q${i}`);
+        userAnswers[i] = ans;
+        if (ans === correctAnswers[i]) correct++;
+      }
+      const percentage = Math.round((correct / 31) * 100);
+      scoreDisplay.textContent = `${percentage}%`;
+      feedbackText.textContent = percentage >= 70 
+        ? '¡Excelente! Dominás los conceptos básicos de ESI y autocuidado.' 
+        : 'Te recomendamos repasar algunos contenidos. ¡Seguí aprendiendo!';
+      screens.quiz.classList.add('hidden');
+      screens.results.classList.remove('hidden');
+    });
+
+    // 📄 GENERAR PDF
+    downloadPdfBtn.addEventListener('click', () => {
+      const doc = new jsPDF();
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
+      doc.text('Resultados - ESI: Dimensiones del Cuerpo', 20, 20);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(12);
+      doc.text(`Estudiante: ${currentUser.displayName || 'N/A'}`, 20, 30);
+      doc.text(`Fecha: ${new Date().toLocaleDateString()}`, 20, 38);
+      doc.text(`Puntaje: ${scoreDisplay.textContent}`, 20, 46);
+
+      const tableData = statements.map((stmt, idx) => {
+        const num = idx + 1;
+        return [num.toString(), stmt, userAnswers[num], correctAnswers[num], userAnswers[num] === correctAnswers[num] ? '✅' : '❌'];
+      });
+
+      doc.autoTable({
+        startY: 55,
+        head: [['N°', 'Afirmación', 'Tu Resp.', 'Correcta', 'Estado']],
+        body: tableData,
+        theme: 'grid',
+        styles: { fontSize: 8 },
+        columnStyles: { 0: { cellWidth: 10 }, 1: { cellWidth: 85 }, 2: { cellWidth: 20 }, 3: { cellWidth: 20 }, 4: { cellWidth: 15 } }
+      });
+      doc.save(`ESI_Resultados_${currentUser.uid.substring(0,6)}.pdf`);
+    });
+
+    restartBtn.addEventListener('click', () => {
+      screens.results.classList.add('hidden');
+      screens.quiz.classList.remove('hidden');
+      quizForm.reset();
+      userAnswers = {};
+      progressBar.style.width = '0%';
+      submitBtn.disabled = true;
+    });
+  </script>
+</body>
+</html>
